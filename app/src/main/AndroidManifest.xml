@@ -27,6 +27,31 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Android 17+ local LAN discovery / webhooks / MQTT / SSH / WoL / Wireless ADB -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.EDIT_CONDITION" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.QUERY_CONDITION" />
+        </intent>
+        <intent>
+            <action android:name="net.dinglisch.android.tasker.ACTION_EDIT_EVENT" />
+        </intent>
+    </queries>
 
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
@@ -182,6 +207,14 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
     </application>
 

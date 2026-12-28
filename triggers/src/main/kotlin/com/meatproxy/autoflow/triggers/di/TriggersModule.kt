@@ -72,6 +72,9 @@ abstract class TriggersModule {
     @Binds @IntoSet abstract fun bindWidgetDesc(impl: WidgetTriggerDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindShortcutDesc(impl: ShortcutTriggerDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindFabDesc(impl: FloatingButtonTriggerDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindWebhookDesc(impl: com.meatproxy.autoflow.triggers.network.WebhookTriggerDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindMqttDesc(impl: com.meatproxy.autoflow.triggers.network.MqttTriggerDescriptor): BlockDescriptor
+    @Binds abstract fun bindWebhookServerPort(impl: com.meatproxy.autoflow.triggers.network.LocalWebhookServerManager): com.meatproxy.autoflow.engine.spi.WebhookServerPort
 
     // Adapters
     @Binds @IntoMap @StringKey(ManualTriggerAdapter.TYPE_ID) abstract fun bindManualAdapter(impl: ManualTriggerAdapter): TriggerAdapter
@@ -106,4 +109,6 @@ abstract class TriggersModule {
     @Binds @IntoMap @StringKey(WidgetTriggerAdapter.TYPE_ID) abstract fun bindWidgetAdapter(impl: WidgetTriggerAdapter): TriggerAdapter
     @Binds @IntoMap @StringKey(ShortcutTriggerAdapter.TYPE_ID) abstract fun bindShortcutAdapter(impl: ShortcutTriggerAdapter): TriggerAdapter
     @Binds @IntoMap @StringKey(FloatingButtonTriggerAdapter.TYPE_ID) abstract fun bindFabAdapter(impl: FloatingButtonTriggerAdapter): TriggerAdapter
+    @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.network.WebhookTriggerAdapter.TYPE_ID) abstract fun bindWebhookAdapter(impl: com.meatproxy.autoflow.triggers.network.WebhookTriggerAdapter): TriggerAdapter
+    @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.network.MqttTriggerAdapter.TYPE_ID) abstract fun bindMqttAdapter(impl: com.meatproxy.autoflow.triggers.network.MqttTriggerAdapter): TriggerAdapter
 }

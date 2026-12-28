@@ -17,6 +17,10 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    buildFeatures {
+        aidl = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -35,6 +39,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    // Shizuku Binder IPC API & Provider
+    api(libs.shizuku.api)
+    api(libs.shizuku.provider)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
