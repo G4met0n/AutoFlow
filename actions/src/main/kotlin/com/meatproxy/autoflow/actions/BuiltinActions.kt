@@ -3,7 +3,9 @@ package com.meatproxy.autoflow.actions
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -19,8 +21,11 @@ import com.meatproxy.autoflow.engine.spi.ActionExecutor
 import com.meatproxy.autoflow.engine.spi.BlockDescriptor
 import com.meatproxy.autoflow.engine.spi.ExecutionContext
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -44,9 +49,7 @@ class LogActionExecutor @Inject constructor() : ActionExecutor {
         )
     }
 
-    companion object {
-        const val TYPE_ID = "action.log"
-    }
+    companion object { const val TYPE_ID = "action.log" }
 }
 
 @Singleton
@@ -55,7 +58,6 @@ class LogActionDescriptor @Inject constructor() : BlockDescriptor {
     override val displayName: String = "Log Message"
     override val kind: BlockKind = BlockKind.ACTION
     override val category: String = "Debug"
-
     override fun summarize(config: JsonObject): String =
         config["message"]?.jsonPrimitive?.contentOrNull?.take(48) ?: "Log message"
 }
@@ -70,6 +72,10 @@ class ShowNotificationActionExecutor @Inject constructor(
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
         val titleRaw = config["title"]?.jsonPrimitive?.contentOrNull ?: "AutoFlow"
         val bodyRaw = config["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val persistent = config["persistent"]?.jsonPrimitive?.booleanOrNull == true
+        val notifId = config["notificationId"]?.jsonPrimitive?.contentOrNull?.hashCode()
+            ?: nextId.incrementAndGet()
+
         val title = ctx.interpolate(titleRaw)
         val body = ctx.interpolate(bodyRaw)
         val hasSecret = title.containsSecret || body.containsSecret
@@ -90,17 +96,36 @@ class ShowNotificationActionExecutor @Inject constructor(
         }
 
         ensureChannel()
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(if (title.containsSecret) TrackedValue.REDACTED else title.text)
             .setContentText(if (body.containsSecret) TrackedValue.REDACTED else body.text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .build()
+            .setOngoing(persistent)
+            .setAutoCancel(!persistent)
 
-        NotificationManagerCompat.from(context).notify(nextId.incrementAndGet(), notification)
+        val actions = config["actions"] as? JsonArray
+        actions?.forEachIndexed { idx, elem ->
+            val obj = runCatching { elem.jsonObject }.getOrNull() ?: return@forEachIndexed
+            val label = obj["label"]?.jsonPrimitive?.contentOrNull ?: return@forEachIndexed
+            val macroId = obj["macroId"]?.jsonPrimitive?.contentOrNull ?: return@forEachIndexed
+            val intent = Intent(ACTION_NOTIFICATION_CALLBACK).apply {
+                setPackage(context.packageName)
+                putExtra(EXTRA_MACRO_ID, macroId)
+                putExtra(EXTRA_BUTTON_LABEL, label)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                notifId * 31 + idx,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, label, pi)
+        }
+
+        NotificationManagerCompat.from(context).notify(notifId, builder.build())
         return ActionResult.Success(
-            output = VariableValue.Bool(true),
+            output = VariableValue.IntVal(notifId.toLong()),
             summary = if (hasSecret) TrackedValue.REDACTED else "Notified: ${title.text}",
             containsSecret = hasSecret
         )
@@ -118,6 +143,9 @@ class ShowNotificationActionExecutor @Inject constructor(
     companion object {
         const val TYPE_ID = "action.notify"
         const val CHANNEL_ID = "autoflow_macro_notifications"
+        const val ACTION_NOTIFICATION_CALLBACK = "com.meatproxy.autoflow.ACTION_NOTIFICATION_CALLBACK"
+        const val EXTRA_MACRO_ID = "extra_macro_id"
+        const val EXTRA_BUTTON_LABEL = "extra_button_label"
     }
 }
 
@@ -128,7 +156,6 @@ class ShowNotificationActionDescriptor @Inject constructor() : BlockDescriptor {
     override val kind: BlockKind = BlockKind.ACTION
     override val category: String = "Notifications"
     override val requiredCapabilities: Set<SystemCapability> = setOf(SystemCapability.NOTIFICATIONS_POST)
-
     override fun summarize(config: JsonObject): String =
         config["title"]?.jsonPrimitive?.contentOrNull ?: "Show notification"
 }

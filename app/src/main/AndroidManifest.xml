@@ -2,13 +2,35 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Base Phase 1 Permissions -->
+    <!-- Core Automation & Background Permissions -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- Phase 2 Optional Runtime / Special Access Permissions -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <application
         android:name=".AutoFlowApplication"
@@ -28,6 +50,24 @@
             </intent-filter>
         </activity>
 
+        <!-- Dynamic NFC receiver Activity (disabled by default until NFC trigger is enabled) -->
+        <activity
+            android:name="com.meatproxy.autoflow.triggers.connectivity.NfcTriggerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <action android:name="android.nfc.action.TAG_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.meatproxy.autoflow.triggers.input.ShortcutTriggerActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Single adaptive Foreground Service: runs ONLY when enabled rules legally require it -->
         <service
             android:name="com.meatproxy.autoflow.triggers.service.AdaptiveAutomationService"
@@ -43,6 +83,46 @@
             android:name="com.meatproxy.autoflow.triggers.service.BurstExecutionService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+
+        <!-- Minimal-mask AccessibilityService (NO isAccessibilityTool="true") -->
+        <service
+            android:name="com.meatproxy.autoflow.triggers.system.AutomationAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- NotificationListenerService (calls requestUnbind() when unused) -->
+        <service
+            android:name="com.meatproxy.autoflow.triggers.system.AutomationNotificationListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="com.meatproxy.autoflow.triggers.input.AutoFlowTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_foreground"
+            android:label="AutoFlow"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="com.meatproxy.autoflow.triggers.input.FloatingButtonService"
+            android:exported="false" />
 
         <receiver
             android:name="com.meatproxy.autoflow.triggers.receiver.BootCompletedReceiver"
@@ -61,6 +141,34 @@
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.meatproxy.autoflow.triggers.location.GeofenceBroadcastReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.meatproxy.autoflow.triggers.schedule.ScheduleAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.meatproxy.autoflow.triggers.input.NotificationCallbackReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.meatproxy.autoflow.ACTION_NOTIFICATION_CALLBACK" />
+                <action android:name="com.meatproxy.autoflow.ACTION_WIDGET_TRIGGER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.meatproxy.autoflow.triggers.input.AutoFlowWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/autoflow_widget_info" />
         </receiver>
 
         <!-- Remove default WorkManager initializer so HiltWorkerFactory is used -->

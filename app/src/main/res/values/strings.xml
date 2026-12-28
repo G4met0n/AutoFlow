@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoFlow</string>
+    <string name="accessibility_service_description">Used only for user-configured automation rules (app launch triggers, volume button triggers, and UI actions). Event masks stay minimized when idle.</string>
+    <string name="widget_description">Trigger an AutoFlow macro with a single tap.</string>
 </resources>

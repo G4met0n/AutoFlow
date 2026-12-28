@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AutoFlowTheme {
-                AutoFlowDashboardScreen()
+                AutoFlowDashboardScreen(isDirectFlavor = BuildConfig.IS_DIRECT_FLAVOR)
             }
         }
     }

@@ -84,6 +84,9 @@ interface VariableDao {
     @Query("SELECT * FROM variables WHERE scope = :scope AND owner_id = :ownerId")
     suspend fun getAllForScope(scope: String, ownerId: String): List<VariableEntity>
 
+    @Query("SELECT * FROM variables ORDER BY scope ASC, owner_id ASC, name ASC")
+    fun observeAll(): Flow<List<VariableEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: VariableEntity)
 

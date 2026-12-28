@@ -10,8 +10,10 @@ import com.meatproxy.autoflow.engine.runtime.CatalogRegistryImpl
 import com.meatproxy.autoflow.engine.runtime.CompiledRuleRegistry
 import com.meatproxy.autoflow.engine.runtime.ConstraintTreeEvaluator
 import com.meatproxy.autoflow.engine.runtime.EventMacroOrchestrator
+import com.meatproxy.autoflow.engine.runtime.InteractiveDebugController
 import com.meatproxy.autoflow.engine.runtime.ResourceGraphPlanner
 import com.meatproxy.autoflow.engine.runtime.StateProfileReconciler
+import com.meatproxy.autoflow.engine.runtime.SystemFactsProvider
 import com.meatproxy.autoflow.engine.spi.ActionExecutor
 import com.meatproxy.autoflow.engine.spi.AutomationRepository
 import com.meatproxy.autoflow.engine.spi.BlockDescriptor
@@ -41,6 +43,11 @@ object EngineModule {
     fun provideCatalogRegistry(
         descriptors: Set<@JvmSuppressWildcards BlockDescriptor>
     ): CatalogRegistry = CatalogRegistryImpl(descriptors)
+
+    @Provides
+    @Singleton
+    fun provideInteractiveDebugController(): InteractiveDebugController =
+        InteractiveDebugController()
 
     @Provides
     @Singleton
@@ -75,7 +82,8 @@ object EngineModule {
         continuationRepository: ContinuationRepository,
         executionJournal: ExecutionJournal,
         automationRepository: AutomationRepository,
-        clock: Clock
+        clock: Clock,
+        systemFacts: SystemFactsProvider
     ): AstInterpreter = AstInterpreter(
         actionExecutors = actionExecutors,
         constraintEvaluator = constraintEvaluator,
@@ -85,7 +93,8 @@ object EngineModule {
         continuationRepository = continuationRepository,
         executionJournal = executionJournal,
         subroutineLookup = { id -> automationRepository.getRule(id)?.entryAst },
-        clock = clock
+        clock = clock,
+        systemFacts = systemFacts
     )
 
     @Provides
@@ -101,7 +110,8 @@ object EngineModule {
         executionJournal: ExecutionJournal,
         wakeLockLeaseManager: WakeLockLeaseManager,
         continuationScheduler: ContinuationSchedulerPort,
-        clock: Clock
+        clock: Clock,
+        systemFacts: SystemFactsProvider
     ): EventMacroOrchestrator = EventMacroOrchestrator(
         ruleRegistry = ruleRegistry,
         automationRepository = automationRepository,
@@ -113,7 +123,8 @@ object EngineModule {
         executionJournal = executionJournal,
         wakeLockLeaseManager = wakeLockLeaseManager,
         continuationScheduler = continuationScheduler,
-        clock = clock
+        clock = clock,
+        systemFacts = systemFacts
     )
 
     @Provides
@@ -126,7 +137,8 @@ object EngineModule {
         interpreter: AstInterpreter,
         expressionEvaluator: ExpressionEvaluator,
         templateInterpolator: TemplateInterpolator,
-        clock: Clock
+        clock: Clock,
+        systemFacts: SystemFactsProvider
     ): StateProfileReconciler = StateProfileReconciler(
         profileStateRepository = profileStateRepository,
         variableRepository = variableRepository,
@@ -135,7 +147,8 @@ object EngineModule {
         interpreter = interpreter,
         expressionEvaluator = expressionEvaluator,
         templateInterpolator = templateInterpolator,
-        clock = clock
+        clock = clock,
+        systemFacts = systemFacts
     )
 
     @Provides

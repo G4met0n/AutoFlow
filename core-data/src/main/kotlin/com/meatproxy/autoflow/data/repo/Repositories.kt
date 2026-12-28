@@ -37,6 +37,9 @@ import com.meatproxy.autoflow.engine.spi.AutomationRepository
 import com.meatproxy.autoflow.engine.spi.ContinuationRepository
 import com.meatproxy.autoflow.engine.spi.ExecutionJournal
 import com.meatproxy.autoflow.engine.spi.ProfileStateRepository
+import com.meatproxy.autoflow.engine.spi.TelemetryReadRepository
+import com.meatproxy.autoflow.engine.spi.TelemetryRollupRecord
+import com.meatproxy.autoflow.engine.spi.VariableInspectorPort
 import com.meatproxy.autoflow.engine.spi.VariableRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -137,13 +140,33 @@ class RoomVariableRepository @Inject constructor(
     private val variableDao: VariableDao,
     private val secretsVault: SecretsVault,
     private val json: Json
-) : VariableRepository {
+) : VariableRepository, VariableInspectorPort {
 
     override suspend fun getVariable(scope: VariableScope, ownerId: String, name: String): VariableEntry? =
         variableDao.get(scope.name, ownerId, name)?.let(::toDomain)
 
     override suspend fun getAllForScope(scope: VariableScope, ownerId: String): List<VariableEntry> =
         variableDao.getAllForScope(scope.name, ownerId).map(::toDomain)
+
+    override fun observeAllVariables(): Flow<List<VariableEntry>> =
+        variableDao.observeAll().map { list ->
+            list.map { entity ->
+                val scope = VariableScope.valueOf(entity.scope)
+                val value = if (entity.isSecret) {
+                    VariableValue.Str("[REDACTED]")
+                } else {
+                    json.decodeFromString<VariableValue>(entity.valueJson)
+                }
+                VariableEntry(
+                    scope = scope,
+                    ownerId = entity.ownerId,
+                    name = entity.name,
+                    value = value,
+                    isSecret = entity.isSecret,
+                    updatedAtMs = entity.updatedAtMs
+                )
+            }
+        }
 
     override suspend fun putVariable(entry: VariableEntry) {
         val rawJson = json.encodeToString(entry.value)

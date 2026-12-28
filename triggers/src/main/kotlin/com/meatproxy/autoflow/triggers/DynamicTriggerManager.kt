@@ -5,14 +5,20 @@ import android.content.Intent
 import android.util.Log
 import com.meatproxy.autoflow.engine.model.ActiveResourcePlan
 import com.meatproxy.autoflow.engine.model.ActiveTriggerBinding
+import com.meatproxy.autoflow.engine.model.AutomationKind
 import com.meatproxy.autoflow.engine.model.AutomationRule
 import com.meatproxy.autoflow.engine.model.FgsTypeFlag
+import com.meatproxy.autoflow.engine.model.TriggerSignal
 import com.meatproxy.autoflow.engine.runtime.CompiledRuleRegistry
 import com.meatproxy.autoflow.engine.runtime.EventMacroOrchestrator
 import com.meatproxy.autoflow.engine.runtime.ResourceGraphPlanner
+import com.meatproxy.autoflow.engine.runtime.StateProfileReconciler
+import com.meatproxy.autoflow.engine.spi.AccessibilityControllerPort
 import com.meatproxy.autoflow.engine.spi.AutomationRepository
+import com.meatproxy.autoflow.engine.spi.NotificationListenerControllerPort
 import com.meatproxy.autoflow.engine.spi.ResourcePlanSource
 import com.meatproxy.autoflow.engine.spi.TriggerAdapter
+import com.meatproxy.autoflow.triggers.device.TriggerSignalBus
 import com.meatproxy.autoflow.triggers.service.AdaptiveAutomationService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +40,10 @@ import javax.inject.Singleton
  * Observes enabled automations from Room, compiles [CompiledRuleRegistry], computes the
  * exact minimal [ActiveResourcePlan] via [ResourceGraphPlanner], and reconciles:
  * - manifest BroadcastReceiver component states
- * - active [TriggerAdapter] coroutine subscriptions
+ * - AccessibilityService event/package mask (eventTypes = 0 when idle!)
+ * - NotificationListenerService bind/unbind (API 30+)
+ * - active [TriggerAdapter] coroutine subscriptions & shared [TriggerSignalBus]
+ * - [StateProfileReconciler] for active state profiles
  * - [AdaptiveAutomationService] lifecycle (starts ONLY when active rules require FGS!)
  */
 @Singleton
@@ -44,7 +53,11 @@ class DynamicTriggerManager @Inject constructor(
     private val ruleRegistry: CompiledRuleRegistry,
     private val resourcePlanner: ResourceGraphPlanner,
     private val orchestrator: EventMacroOrchestrator,
+    private val profileReconciler: StateProfileReconciler,
     private val componentToggler: ManifestComponentToggler,
+    private val accessibilityController: AccessibilityControllerPort,
+    private val notificationListenerController: NotificationListenerControllerPort,
+    private val signalBus: TriggerSignalBus,
     private val triggerAdapters: Map<String, @JvmSuppressWildcards TriggerAdapter>
 ) : ResourcePlanSource {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -60,6 +73,11 @@ class DynamicTriggerManager @Inject constructor(
         if (started) return
         started = true
         scope.launch {
+            signalBus.signals.collect { signal ->
+                handleSignal(signal)
+            }
+        }
+        scope.launch {
             automationRepository.observeEnabledRules().collectLatest { enabledRules ->
                 applyRules(enabledRules)
             }
@@ -71,53 +89,74 @@ class DynamicTriggerManager @Inject constructor(
         applyRules(enabledRules)
     }
 
+    private suspend fun handleSignal(signal: TriggerSignal) {
+        orchestrator.dispatchSignal(signal, scope)
+
+        // Also reconcile any enabled State Profiles referencing this triggerTypeId
+        val matchingProfiles = ruleRegistry.rulesForTrigger(signal.triggerTypeId)
+            .map { it.rule }
+            .filter { it.kind == AutomationKind.PROFILE }
+        for (profile in matchingProfiles) {
+            profileReconciler.reconcile(
+                rule = profile,
+                stateEvaluator = { triggerId ->
+                    val trig = profile.triggers.firstOrNull { it.id == triggerId } ?: return@reconcile false
+                    if (trig.typeId == signal.triggerTypeId && signal.isStateActive != null) {
+                        return@reconcile signal.isStateActive!!
+                    }
+                    val adapter = triggerAdapters[trig.typeId] ?: return@reconcile false
+                    adapter.queryCurrentState(
+                        ActiveTriggerBinding(profile.id, trig.id, trig.typeId, trig.role, trig.config)
+                    )
+                },
+                triggerPayload = signal.payload
+            )
+        }
+    }
+
     private suspend fun applyRules(enabledRules: List<AutomationRule>) {
         reconcileMutex.withLock {
             ruleRegistry.rebuild(enabledRules)
             val plan = resourcePlanner.plan(enabledRules)
             _currentPlan.value = plan
 
-            // 1. Toggle manifest components (disable removed ones, enable added ones)
+            // 1. Toggle manifest components
             val toDisable = previousManifestComponents - plan.enabledManifestComponents
             val toEnable = plan.enabledManifestComponents - previousManifestComponents
             toDisable.forEach { componentToggler.setEnabled(it, false) }
             toEnable.forEach { componentToggler.setEnabled(it, true) }
             previousManifestComponents = plan.enabledManifestComponents
 
-            // 2. Reconcile active TriggerAdapter flows
+            // 2. Narrow AccessibilityService mask & bind/unbind NotificationListenerService
+            accessibilityController.applyMaskPlan(plan.accessibilityPlan)
+            notificationListenerController.applyEnabled(plan.needsNotificationListener)
+
+            // 3. Reconcile active TriggerAdapter flows
             val bindingsByType = HashMap<String, MutableList<ActiveTriggerBinding>>()
             for (rule in enabledRules) {
                 for (trig in rule.triggers) {
                     bindingsByType.getOrPut(trig.typeId) { ArrayList() }.add(
-                        ActiveTriggerBinding(
-                            automationId = rule.id,
-                            triggerId = trig.id,
-                            triggerTypeId = trig.typeId,
-                            role = trig.role,
-                            config = trig.config
-                        )
+                        ActiveTriggerBinding(rule.id, trig.id, trig.typeId, trig.role, trig.config)
                     )
                 }
             }
 
-            // Cancel adapters no longer needed
             val obsolete = activeAdapterJobs.keys - bindingsByType.keys
             for (typeId in obsolete) {
                 activeAdapterJobs.remove(typeId)?.cancel()
             }
 
-            // Start or restart adapters for active trigger types
             for ((typeId, bindings) in bindingsByType) {
                 val adapter = triggerAdapters[typeId] ?: continue
                 activeAdapterJobs.remove(typeId)?.cancel()
                 activeAdapterJobs[typeId] = scope.launch {
                     adapter.observe(bindings).collect { signal ->
-                        orchestrator.dispatchSignal(signal, scope)
+                        handleSignal(signal)
                     }
                 }
             }
 
-            // 3. Adaptive Foreground Service: run ONLY when strictly required by active rules
+            // 4. Adaptive Foreground Service
             reconcileForegroundService(plan)
         }
     }

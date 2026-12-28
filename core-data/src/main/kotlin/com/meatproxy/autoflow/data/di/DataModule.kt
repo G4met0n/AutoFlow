@@ -13,18 +13,24 @@ import com.meatproxy.autoflow.data.db.dao.RestoreStackDao
 import com.meatproxy.autoflow.data.db.dao.TelemetryDao
 import com.meatproxy.autoflow.data.db.dao.TriggerIndexDao
 import com.meatproxy.autoflow.data.db.dao.VariableDao
+import com.meatproxy.autoflow.data.repo.DeviceStateCacheImpl
 import com.meatproxy.autoflow.data.repo.RoomAutomationRepository
 import com.meatproxy.autoflow.data.repo.RoomContinuationRepository
 import com.meatproxy.autoflow.data.repo.RoomExecutionJournal
 import com.meatproxy.autoflow.data.repo.RoomProfileStateRepository
+import com.meatproxy.autoflow.data.repo.RoomTelemetryReadRepository
 import com.meatproxy.autoflow.data.repo.RoomVariableRepository
 import com.meatproxy.autoflow.data.security.SecretsVault
 import com.meatproxy.autoflow.data.security.TinkSecretsVault
+import com.meatproxy.autoflow.engine.runtime.SystemFactsProvider
 import com.meatproxy.autoflow.engine.spi.AutomationRepository
 import com.meatproxy.autoflow.engine.spi.Clock
 import com.meatproxy.autoflow.engine.spi.ContinuationRepository
+import com.meatproxy.autoflow.engine.spi.DeviceStateCachePort
 import com.meatproxy.autoflow.engine.spi.ExecutionJournal
 import com.meatproxy.autoflow.engine.spi.ProfileStateRepository
+import com.meatproxy.autoflow.engine.spi.TelemetryReadRepository
+import com.meatproxy.autoflow.engine.spi.VariableInspectorPort
 import com.meatproxy.autoflow.engine.spi.VariableRepository
 import dagger.Binds
 import dagger.Module
@@ -82,7 +88,11 @@ object DataModule {
 abstract class DataBindingsModule {
     @Binds abstract fun bindAutomationRepo(impl: RoomAutomationRepository): AutomationRepository
     @Binds abstract fun bindVariableRepo(impl: RoomVariableRepository): VariableRepository
+    @Binds abstract fun bindVariableInspector(impl: RoomVariableRepository): VariableInspectorPort
     @Binds abstract fun bindProfileStateRepo(impl: RoomProfileStateRepository): ProfileStateRepository
     @Binds abstract fun bindContinuationRepo(impl: RoomContinuationRepository): ContinuationRepository
     @Binds abstract fun bindExecutionJournal(impl: RoomExecutionJournal): ExecutionJournal
+    @Binds abstract fun bindTelemetryReadRepo(impl: RoomTelemetryReadRepository): TelemetryReadRepository
+    @Binds abstract fun bindDeviceStateCache(impl: DeviceStateCacheImpl): DeviceStateCachePort
+    @Binds abstract fun bindSystemFacts(impl: DeviceStateCacheImpl): SystemFactsProvider
 }
