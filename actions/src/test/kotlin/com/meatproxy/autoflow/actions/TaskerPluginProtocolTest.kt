@@ -166,7 +166,7 @@ class TaskerPluginProtocolTest {
             val deferred = async(Dispatchers.Default) { exec.execute(cfg, execCtx) }
             // Pump Robolectric main looper until ordered broadcast completes
             var waited = 0
-            while (!deferred.isCompleted && waited < 100) {
+            while (!deferred.isCompleted && waited < 300) {
                 shadowOf(Looper.getMainLooper()).idle()
                 Thread.sleep(10)
                 waited++
@@ -185,11 +185,11 @@ class TaskerPluginProtocolTest {
     @Test
     fun `TaskerSettingActionExecutor handles async RESULT_CODE_PENDING via completion receiver`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        var callbackUri: String? = null
+        val callbackUri = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val fakePlugin = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                callbackUri = intent.getStringExtra(TaskerPluginContract.EXTRA_RESULT_CALLBACK)
                 resultCode = TaskerPluginContract.RESULT_CODE_PENDING
+                callbackUri.set(intent.getStringExtra(TaskerPluginContract.EXTRA_RESULT_CALLBACK))
             }
         }
         ContextCompat.registerReceiver(
@@ -207,12 +207,12 @@ class TaskerPluginProtocolTest {
             }
             val deferred = async(Dispatchers.Default) { exec.execute(cfg, fakeContext()) }
             var waited = 0
-            while (callbackUri == null && waited < 100) {
+            while (callbackUri.get() == null && waited < 200) {
                 shadowOf(Looper.getMainLooper()).idle()
                 Thread.sleep(10)
                 waited++
             }
-            val uri = callbackUri ?: error("Plugin never received callback URI")
+            val uri = callbackUri.get() ?: error("Plugin never received callback URI")
             val completeIntent = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME).apply {
                 putExtra(TaskerPluginResultReceiver.EXTRA_RESULT_CODE, TaskerPluginContract.RESULT_CODE_OK)
                 putExtra(
@@ -222,7 +222,15 @@ class TaskerPluginProtocolTest {
             }
             TaskerPluginResultReceiver().onReceive(app, completeIntent)
 
-            val res = deferred.await() as ActionResult.Success
+            var finishWait = 0
+            while (!deferred.isCompleted && finishWait < 200) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+                finishWait++
+            }
+            val rawRes = deferred.await()
+            assertTrue("Expected ActionResult.Success but got $rawRes", rawRes is ActionResult.Success)
+            val res = rawRes as ActionResult.Success
             val obj = res.output as VariableValue.Obj
             assertEquals(VariableValue.Str("finished"), obj.entries["job_state"])
         } finally {
@@ -260,7 +268,7 @@ class TaskerPluginProtocolTest {
             }
             val deferred = async(Dispatchers.Default) { exec.execute(cfg, fakeContext()) }
             var waited = 0
-            while (!deferred.isCompleted && waited < 100) {
+            while (!deferred.isCompleted && waited < 300) {
                 shadowOf(Looper.getMainLooper()).idle()
                 Thread.sleep(10)
                 waited++
