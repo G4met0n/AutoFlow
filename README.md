@@ -1,5 +1,9 @@
 # AutoFlow
 
+[![Android CI](https://github.com/G4met0n/AutoFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/G4met0n/AutoFlow/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![Android API 29+](https://img.shields.io/badge/API-29%2B-3DDC84.svg)
+
 **Zero-polling native Android automation combining Tasker-grade programmability with MacroDroid-simple UX.**
 
 AutoFlow (`com.meatproxy.autoflow`) is a modern, modular Android automation engine built with Kotlin, Jetpack Compose (Material 3), Room (WAL), Hilt, and Coroutines/Flow. It targets Android 10–16 (`minSdk 29`, `compileSdk 36`, `targetSdk 36`) with Android 17 `ACCESS_LOCAL_NETWORK` readiness.
