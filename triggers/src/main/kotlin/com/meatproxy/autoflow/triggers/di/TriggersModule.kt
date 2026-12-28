@@ -74,6 +74,8 @@ abstract class TriggersModule {
     @Binds @IntoSet abstract fun bindFabDesc(impl: FloatingButtonTriggerDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindWebhookDesc(impl: com.meatproxy.autoflow.triggers.network.WebhookTriggerDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindMqttDesc(impl: com.meatproxy.autoflow.triggers.network.MqttTriggerDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindTaskerCondDesc(impl: com.meatproxy.autoflow.triggers.plugin.TaskerConditionTriggerDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindTaskerEventDesc(impl: com.meatproxy.autoflow.triggers.plugin.TaskerEventTriggerDescriptor): BlockDescriptor
     @Binds abstract fun bindWebhookServerPort(impl: com.meatproxy.autoflow.triggers.network.LocalWebhookServerManager): com.meatproxy.autoflow.engine.spi.WebhookServerPort
 
     // Adapters
@@ -111,4 +113,6 @@ abstract class TriggersModule {
     @Binds @IntoMap @StringKey(FloatingButtonTriggerAdapter.TYPE_ID) abstract fun bindFabAdapter(impl: FloatingButtonTriggerAdapter): TriggerAdapter
     @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.network.WebhookTriggerAdapter.TYPE_ID) abstract fun bindWebhookAdapter(impl: com.meatproxy.autoflow.triggers.network.WebhookTriggerAdapter): TriggerAdapter
     @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.network.MqttTriggerAdapter.TYPE_ID) abstract fun bindMqttAdapter(impl: com.meatproxy.autoflow.triggers.network.MqttTriggerAdapter): TriggerAdapter
+    @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.plugin.TaskerConditionTriggerAdapter.TYPE_ID) abstract fun bindTaskerCondAdapter(impl: com.meatproxy.autoflow.triggers.plugin.TaskerConditionTriggerAdapter): TriggerAdapter
+    @Binds @IntoMap @StringKey(com.meatproxy.autoflow.triggers.plugin.TaskerEventTriggerAdapter.TYPE_ID) abstract fun bindTaskerEventAdapter(impl: com.meatproxy.autoflow.triggers.plugin.TaskerEventTriggerAdapter): TriggerAdapter
 }

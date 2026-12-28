@@ -157,6 +157,8 @@ fun AutoFlowDashboardScreen(
                     plan = state.resourcePlan,
                     rollups = state.rollups,
                     privilegeDiagnostics = state.privilegeDiagnostics,
+                    installedPlugins = state.installedPlugins,
+                    onRefreshPlugins = viewModel::refreshInstalledPlugins,
                     accessibilityConnected = state.accessibilityConnected,
                     notificationListenerConnected = state.notificationListenerConnected,
                     isDirectFlavor = isDirectFlavor,

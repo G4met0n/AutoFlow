@@ -43,6 +43,7 @@ abstract class ActionsModule {
     @Binds @IntoSet abstract fun bindMqttPubDesc(impl: MqttPublishDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindSshDesc(impl: SshCommandDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindWolDesc(impl: WakeOnLanDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindTaskerPluginDesc(impl: TaskerSettingActionDescriptor): BlockDescriptor
 
     @Binds @IntoMap @StringKey(LogActionExecutor.TYPE_ID) abstract fun bindLogExec(impl: LogActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(ShowNotificationActionExecutor.TYPE_ID) abstract fun bindNotifyExec(impl: ShowNotificationActionExecutor): ActionExecutor
@@ -73,4 +74,5 @@ abstract class ActionsModule {
     @Binds @IntoMap @StringKey(MqttPublishActionExecutor.TYPE_ID) abstract fun bindMqttPubExec(impl: MqttPublishActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(SshCommandActionExecutor.TYPE_ID) abstract fun bindSshExec(impl: SshCommandActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(WakeOnLanActionExecutor.TYPE_ID) abstract fun bindWolExec(impl: WakeOnLanActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(TaskerSettingActionExecutor.TYPE_ID) abstract fun bindTaskerPluginExec(impl: TaskerSettingActionExecutor): ActionExecutor
 }

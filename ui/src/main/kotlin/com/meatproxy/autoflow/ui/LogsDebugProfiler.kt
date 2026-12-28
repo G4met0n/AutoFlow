@@ -307,6 +307,8 @@ fun HealthAndProfilerScreen(
     plan: ActiveResourcePlan,
     rollups: List<TelemetryRollupRecord>,
     privilegeDiagnostics: List<ProviderDiagnostic>,
+    installedPlugins: List<com.meatproxy.autoflow.engine.spi.TaskerPluginInfo>,
+    onRefreshPlugins: () -> Unit,
     accessibilityConnected: Boolean,
     notificationListenerConnected: Boolean,
     isDirectFlavor: Boolean,
@@ -383,6 +385,32 @@ fun HealthAndProfilerScreen(
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace
                         )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Installed Locale / Tasker Plugins (${installedPlugins.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(onClick = onRefreshPlugins) { Text("Refresh") }
+                    }
+                    if (installedPlugins.isEmpty()) {
+                        Text("No third-party Locale/Tasker plugins detected.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        installedPlugins.forEach { plugin ->
+                            Text(
+                                "• [${plugin.kind.name}] ${plugin.label} (${plugin.packageName})",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
             }

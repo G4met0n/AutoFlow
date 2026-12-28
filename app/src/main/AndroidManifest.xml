@@ -208,6 +208,25 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Dynamically enabled ONLY when a Tasker/Locale plugin condition or event trigger is active -->
+        <receiver
+            android:name="com.meatproxy.autoflow.triggers.plugin.TaskerPluginQueryReceiver"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.REQUEST_QUERY" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Async completion receiver for Tasker/Locale setting plugins returning RESULT_CODE_PENDING -->
+        <receiver
+            android:name="com.meatproxy.autoflow.actions.TaskerPluginResultReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.meatproxy.autoflow.ACTION_TASKER_PLUGIN_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

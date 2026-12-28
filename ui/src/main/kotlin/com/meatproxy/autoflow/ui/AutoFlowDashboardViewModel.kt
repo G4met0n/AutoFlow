@@ -34,6 +34,9 @@ import com.meatproxy.autoflow.engine.spi.NotificationListenerControllerPort
 import com.meatproxy.autoflow.engine.spi.PrivilegeResult
 import com.meatproxy.autoflow.engine.spi.PrivilegedCommand
 import com.meatproxy.autoflow.engine.spi.ResourcePlanSource
+import com.meatproxy.autoflow.engine.spi.TaskerPluginCatalogPort
+import com.meatproxy.autoflow.engine.spi.TaskerPluginInfo
+import com.meatproxy.autoflow.engine.spi.TaskerPluginKind
 import com.meatproxy.autoflow.engine.spi.TelemetryReadRepository
 import com.meatproxy.autoflow.engine.spi.TelemetryRollupRecord
 import com.meatproxy.autoflow.engine.spi.VariableInspectorPort
@@ -41,6 +44,7 @@ import com.meatproxy.autoflow.engine.spi.VariableRepository
 import com.meatproxy.autoflow.privilege.PrivilegeRouter
 import com.meatproxy.autoflow.privilege.ProviderDiagnostic
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -64,6 +69,7 @@ data class DashboardUiState(
     val rollups: List<TelemetryRollupRecord> = emptyList(),
     val descriptors: List<BlockDescriptor> = emptyList(),
     val privilegeDiagnostics: List<ProviderDiagnostic> = emptyList(),
+    val installedPlugins: List<TaskerPluginInfo> = emptyList(),
     val accessibilityConnected: Boolean = false,
     val notificationListenerConnected: Boolean = false,
     val debugSnapshot: DebugSnapshot? = null,
@@ -84,6 +90,7 @@ class AutoFlowDashboardViewModel @Inject constructor(
     private val resourcePlanSource: ResourcePlanSource,
     private val catalogRegistry: CatalogRegistry,
     private val privilegeRouter: PrivilegeRouter,
+    private val pluginCatalog: TaskerPluginCatalogPort,
     private val accessibilityController: AccessibilityControllerPort,
     private val notificationListenerController: NotificationListenerControllerPort,
     private val debugController: InteractiveDebugController,
@@ -94,6 +101,7 @@ class AutoFlowDashboardViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val privilegeDiagnostics = MutableStateFlow<List<ProviderDiagnostic>>(emptyList())
+    private val installedPlugins = MutableStateFlow<List<TaskerPluginInfo>>(emptyList())
     private val selectedRunSteps = MutableStateFlow<List<ExecutionStepRecord>>(emptyList())
     private val breakpoints = MutableStateFlow<Set<String>>(emptySet())
     private val exportedJson = MutableStateFlow<String?>(null)
@@ -122,8 +130,14 @@ class AutoFlowDashboardViewModel @Inject constructor(
         StatusBundle(rollups, diag, acc, nls, dbg)
     }
 
-    private val miscFlow = combine(breakpoints, exportedJson, pendingImportReport, bootstrapStatus) { bp, exp, rep, boot ->
-        MiscBundle(bp, exp, rep, boot)
+    private val miscFlow = combine(
+        breakpoints,
+        exportedJson,
+        pendingImportReport,
+        bootstrapStatus,
+        installedPlugins
+    ) { bp, exp, rep, boot, plugins ->
+        MiscBundle(bp, exp, rep, boot, plugins)
     }
 
     val uiState: StateFlow<DashboardUiState> = combine(coreFlow, statusFlow, miscFlow) { core, st, misc ->
@@ -136,6 +150,7 @@ class AutoFlowDashboardViewModel @Inject constructor(
             rollups = st.rollups,
             descriptors = catalogRegistry.allDescriptors(),
             privilegeDiagnostics = st.diag,
+            installedPlugins = misc.plugins,
             accessibilityConnected = st.acc,
             notificationListenerConnected = st.nls,
             debugSnapshot = st.dbg,
@@ -152,11 +167,20 @@ class AutoFlowDashboardViewModel @Inject constructor(
 
     init {
         refreshPrivileges()
+        refreshInstalledPlugins()
     }
 
     fun refreshPrivileges() {
         viewModelScope.launch {
             privilegeDiagnostics.value = privilegeRouter.diagnosticSnapshot()
+        }
+    }
+
+    fun refreshInstalledPlugins() {
+        viewModelScope.launch {
+            installedPlugins.value = withContext(Dispatchers.IO) {
+                TaskerPluginKind.entries.flatMap { pluginCatalog.discoverPlugins(it) }
+            }
         }
     }
 
@@ -331,6 +355,7 @@ class AutoFlowDashboardViewModel @Inject constructor(
         val bp: Set<String>,
         val exp: String?,
         val rep: RiskReport?,
-        val boot: String?
+        val boot: String?,
+        val plugins: List<TaskerPluginInfo>
     )
 }

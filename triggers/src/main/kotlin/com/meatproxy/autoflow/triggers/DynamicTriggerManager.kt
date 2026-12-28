@@ -15,6 +15,7 @@ import com.meatproxy.autoflow.engine.runtime.ResourceGraphPlanner
 import com.meatproxy.autoflow.engine.runtime.StateProfileReconciler
 import com.meatproxy.autoflow.engine.spi.AccessibilityControllerPort
 import com.meatproxy.autoflow.engine.spi.AutomationRepository
+import com.meatproxy.autoflow.engine.spi.CatalogRegistry
 import com.meatproxy.autoflow.engine.spi.NotificationListenerControllerPort
 import com.meatproxy.autoflow.engine.spi.ResourcePlanSource
 import com.meatproxy.autoflow.engine.spi.TriggerAdapter
@@ -50,6 +51,7 @@ import javax.inject.Singleton
 class DynamicTriggerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val automationRepository: AutomationRepository,
+    private val catalogRegistry: CatalogRegistry,
     private val ruleRegistry: CompiledRuleRegistry,
     private val resourcePlanner: ResourceGraphPlanner,
     private val orchestrator: EventMacroOrchestrator,
@@ -63,6 +65,9 @@ class DynamicTriggerManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val reconcileMutex = Mutex()
     private val activeAdapterJobs = ConcurrentHashMap<String, Job>()
+    private val managedManifestComponents: Set<String> by lazy {
+        catalogRegistry.allDescriptors().mapNotNull { it.manifestComponentName }.toSet()
+    }
     private var previousManifestComponents: Set<String> = emptySet()
     private var started = false
 
@@ -120,11 +125,14 @@ class DynamicTriggerManager @Inject constructor(
             val plan = resourcePlanner.plan(enabledRules)
             _currentPlan.value = plan
 
-            // 1. Toggle manifest components
-            val toDisable = previousManifestComponents - plan.enabledManifestComponents
-            val toEnable = plan.enabledManifestComponents - previousManifestComponents
-            toDisable.forEach { componentToggler.setEnabled(it, false) }
-            toEnable.forEach { componentToggler.setEnabled(it, true) }
+            // 1. Toggle ALL managed manifest components idempotently across restarts/upgrades
+            val allManaged = managedManifestComponents + previousManifestComponents
+            for (cls in allManaged - plan.enabledManifestComponents) {
+                componentToggler.setEnabled(cls, false)
+            }
+            for (cls in plan.enabledManifestComponents) {
+                componentToggler.setEnabled(cls, true)
+            }
             previousManifestComponents = plan.enabledManifestComponents
 
             // 2. Narrow AccessibilityService mask & bind/unbind NotificationListenerService

@@ -95,4 +95,5 @@ abstract class DataBindingsModule {
     @Binds abstract fun bindTelemetryReadRepo(impl: RoomTelemetryReadRepository): TelemetryReadRepository
     @Binds abstract fun bindDeviceStateCache(impl: DeviceStateCacheImpl): DeviceStateCachePort
     @Binds abstract fun bindSystemFacts(impl: DeviceStateCacheImpl): SystemFactsProvider
+    @Binds abstract fun bindTaskerPluginCatalog(impl: com.meatproxy.autoflow.data.plugin.TaskerPluginDiscovery): com.meatproxy.autoflow.engine.spi.TaskerPluginCatalogPort
 }
