@@ -69,6 +69,26 @@ class PrivilegeBridgeExtendedTest {
             listOf("ls", "-la", "/sdcard"),
             PrivilegedCommandTranslator.toArgv(PrivilegedCommand.ExecuteArgv(listOf("ls", "-la", "/sdcard")), pkg)
         )
+        assertEquals(
+            listOf("cmd", "uimode", "night", "yes"),
+            PrivilegedCommandTranslator.toArgv(PrivilegedCommand.SetDarkMode("on"), pkg)
+        )
+        assertEquals(
+            listOf("svc", "nfc", "disable"),
+            PrivilegedCommandTranslator.toArgv(PrivilegedCommand.SetNfcEnabled(false), pkg)
+        )
+        assertEquals(
+            listOf("cmd", "wifi", "stop-softap"),
+            PrivilegedCommandTranslator.toArgv(PrivilegedCommand.SetHotspotEnabled(false), pkg)
+        )
+        assertEquals(
+            listOf("pm", "disable-user", "--user", "0", "com.example.app"),
+            PrivilegedCommandTranslator.toArgv(PrivilegedCommand.SetAppEnabled("com.example.app", false), pkg)
+        )
+        assertEquals(
+            listOf("pm", "enable", "--user", "0", "com.example.app"),
+            PrivilegedCommandTranslator.toArgv(PrivilegedCommand.SetAppEnabled("com.example.app", true), pkg)
+        )
     }
 
     @Test

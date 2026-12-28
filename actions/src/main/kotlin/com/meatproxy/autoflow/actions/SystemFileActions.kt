@@ -219,7 +219,22 @@ class LaunchAppActionExecutor @Inject constructor(
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
         val pkg = ctx.interpolate(config["packageName"]?.jsonPrimitive?.contentOrNull.orEmpty()).text.trim()
         if (pkg.isBlank()) return ActionResult.Failure("BAD_CONFIG", "Missing 'packageName'")
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run launch $pkg")
+        val mode = config["mode"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "launch"
+        val label = config["appLabel"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: pkg
+        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run $mode $label")
+
+        if (mode == "app_info") {
+            return runCatching {
+                val infoIntent = Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$pkg")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(infoIntent)
+                ActionResult.Success(summary = "Opened App Info for $label")
+            }.getOrElse {
+                ActionResult.Failure("APP_INFO_FAILED", it.message ?: "Unable to open App Info for '$pkg'")
+            }
+        }
 
         val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
             ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
@@ -229,7 +244,7 @@ class LaunchAppActionExecutor @Inject constructor(
                 context.startActivity(launchIntent)
                 true
             }.getOrDefault(false)
-            if (directOk) return ActionResult.Success(summary = "Launched $pkg")
+            if (directOk) return ActionResult.Success(summary = "Launched $label")
         }
 
         // Fallback via Privilege Bridge (Shizuku/Root/ADB monkey/am start) to bypass BAL blocks
@@ -237,7 +252,7 @@ class LaunchAppActionExecutor @Inject constructor(
             PrivilegedCommand.ExecuteArgv(listOf("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"))
         )
         if (privRes is PrivilegeResult.Success) {
-            return ActionResult.Success(summary = "Launched $pkg via ${privRes.providerTier}")
+            return ActionResult.Success(summary = "Launched $label via ${privRes.providerTier}")
         }
 
         // Graceful fallback: high-priority actionable notification (BAL-safe!)
@@ -255,14 +270,14 @@ class LaunchAppActionExecutor @Inject constructor(
             )
             val notif = NotificationCompat.Builder(context, "autoflow_bal_launch")
                 .setSmallIcon(android.R.drawable.ic_menu_send)
-                .setContentTitle("Tap to open $pkg")
+                .setContentTitle("Tap to open $label")
                 .setContentText("Background activity launch was restricted by Android.")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
             NotificationManagerCompat.from(context).notify(pkg.hashCode(), notif)
-            return ActionResult.Success(summary = "Posted BAL fallback notification for $pkg")
+            return ActionResult.Success(summary = "Posted BAL fallback notification for $label")
         }
         return ActionResult.Failure("APP_NOT_FOUND", "Unable to launch '$pkg'")
     }
@@ -277,6 +292,14 @@ class LaunchAppActionDescriptor @Inject constructor() : BlockDescriptor {
     override val kind = BlockKind.ACTION
     override val category = "Apps"
     override val requiredPrivileges: Set<PrivilegedCapability> = emptySet()
-    override fun summarize(config: JsonObject) =
-        "Open ${config["packageName"]?.jsonPrimitive?.contentOrNull ?: "?"}"
+    override fun summarize(config: JsonObject): String {
+        val label = config["appLabel"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+            ?: config["packageName"]?.jsonPrimitive?.contentOrNull
+            ?: "?"
+        return if (config["mode"]?.jsonPrimitive?.contentOrNull?.lowercase() == "app_info") {
+            "App Info: $label"
+        } else {
+            "Open $label"
+        }
+    }
 }

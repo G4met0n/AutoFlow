@@ -96,4 +96,6 @@ abstract class DataBindingsModule {
     @Binds abstract fun bindDeviceStateCache(impl: DeviceStateCacheImpl): DeviceStateCachePort
     @Binds abstract fun bindSystemFacts(impl: DeviceStateCacheImpl): SystemFactsProvider
     @Binds abstract fun bindTaskerPluginCatalog(impl: com.meatproxy.autoflow.data.plugin.TaskerPluginDiscovery): com.meatproxy.autoflow.engine.spi.TaskerPluginCatalogPort
+    @Binds abstract fun bindUiPreferences(impl: com.meatproxy.autoflow.data.prefs.SharedPrefsUiPreferences): com.meatproxy.autoflow.engine.spi.UiPreferencesPort
+    @Binds abstract fun bindInstalledAppCatalog(impl: com.meatproxy.autoflow.data.prefs.AndroidInstalledAppCatalog): com.meatproxy.autoflow.engine.spi.InstalledAppCatalogPort
 }

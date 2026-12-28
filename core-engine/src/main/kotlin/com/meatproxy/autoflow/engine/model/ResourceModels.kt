@@ -46,7 +46,11 @@ enum class PrivilegedCapability {
     LOCATION_MODE_CONTROL,
     FORCE_STOP_APP,
     LOCK_SCREEN,
-    SHELL_EXEC
+    SHELL_EXEC,
+    DARK_MODE_CONTROL,
+    NFC_CONTROL,
+    HOTSPOT_CONTROL,
+    APP_STATE_CONTROL
 }
 
 @Serializable

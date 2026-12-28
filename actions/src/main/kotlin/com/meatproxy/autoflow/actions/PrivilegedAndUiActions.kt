@@ -38,94 +38,123 @@ private fun PrivilegeResult.toActionResult(): ActionResult = when (this) {
 
 // --- Restricted Connectivity & System Actions (via PrivilegeRouter) ---
 
-@Singleton class WifiControlActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
+@Singleton class WifiControlActionExecutor @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val router: PrivilegeRouter
+) : ActionExecutor {
     override val typeId = TYPE_ID
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enabled = config["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run wifi=$enabled")
+        val enabled = resolveToggleTarget(config) {
+            runCatching { context.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == true }.getOrDefault(false)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enabled), "dry-run wifi=$enabled")
         return router.execute(PrivilegedCommand.SetWifiEnabled(enabled)).toActionResult()
     }
     companion object { const val TYPE_ID = "action.wifi" }
 }
 @Singleton class WifiControlDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = WifiControlActionExecutor.TYPE_ID
-    override val displayName = "Toggle Wi-Fi"
+    override val displayName = "Wi-Fi"
     override val kind = BlockKind.ACTION
-    override val category = "Connectivity"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.WIFI_CONTROL)
-    override fun summarize(config: JsonObject) = if (config["enabled"]?.jsonPrimitive?.booleanOrNull == false) "Disable Wi-Fi" else "Enable Wi-Fi"
+    override fun summarize(config: JsonObject) = summarizeToggle("Wi-Fi", config)
 }
 
-@Singleton class MobileDataControlActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
+@Singleton class MobileDataControlActionExecutor @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val router: PrivilegeRouter
+) : ActionExecutor {
     override val typeId = TYPE_ID
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enabled = config["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run mobile_data=$enabled")
+        val enabled = resolveToggleTarget(config) {
+            runCatching {
+                android.provider.Settings.Global.getInt(context.contentResolver, "mobile_data", 1) != 0
+            }.getOrDefault(true)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enabled), "dry-run mobile_data=$enabled")
         return router.execute(PrivilegedCommand.SetMobileDataEnabled(enabled)).toActionResult()
     }
     companion object { const val TYPE_ID = "action.mobile_data" }
 }
 @Singleton class MobileDataControlDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = MobileDataControlActionExecutor.TYPE_ID
-    override val displayName = "Toggle Mobile Data"
+    override val displayName = "Mobile Data"
     override val kind = BlockKind.ACTION
-    override val category = "Connectivity"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.MOBILE_DATA_CONTROL)
-    override fun summarize(config: JsonObject) = if (config["enabled"]?.jsonPrimitive?.booleanOrNull == false) "Disable Mobile Data" else "Enable Mobile Data"
+    override fun summarize(config: JsonObject) = summarizeToggle("Mobile Data", config)
 }
 
-@Singleton class BluetoothControlActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
+@Singleton class BluetoothControlActionExecutor @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val router: PrivilegeRouter
+) : ActionExecutor {
     override val typeId = TYPE_ID
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enabled = config["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run bluetooth=$enabled")
+        val enabled = resolveToggleTarget(config) {
+            runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled == true }.getOrDefault(false)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enabled), "dry-run bluetooth=$enabled")
         return router.execute(PrivilegedCommand.SetBluetoothEnabled(enabled)).toActionResult()
     }
     companion object { const val TYPE_ID = "action.bluetooth" }
 }
 @Singleton class BluetoothControlDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = BluetoothControlActionExecutor.TYPE_ID
-    override val displayName = "Toggle Bluetooth"
+    override val displayName = "Bluetooth"
     override val kind = BlockKind.ACTION
-    override val category = "Connectivity"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.BLUETOOTH_CONTROL)
-    override fun summarize(config: JsonObject) = if (config["enabled"]?.jsonPrimitive?.booleanOrNull == false) "Disable Bluetooth" else "Enable Bluetooth"
+    override fun summarize(config: JsonObject) = summarizeToggle("Bluetooth", config)
 }
 
-@Singleton class LocationModeControlActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
+@Singleton class LocationModeControlActionExecutor @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val router: PrivilegeRouter
+) : ActionExecutor {
     override val typeId = TYPE_ID
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enabled = config["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run location=$enabled")
+        val enabled = resolveToggleTarget(config) {
+            runCatching { context.getSystemService(android.location.LocationManager::class.java)?.isLocationEnabled == true }.getOrDefault(false)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enabled), "dry-run location=$enabled")
         return router.execute(PrivilegedCommand.SetLocationMode(enabled)).toActionResult()
     }
     companion object { const val TYPE_ID = "action.location_mode" }
 }
 @Singleton class LocationModeControlDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = LocationModeControlActionExecutor.TYPE_ID
-    override val displayName = "Toggle GPS / Location"
+    override val displayName = "Location / GPS"
     override val kind = BlockKind.ACTION
-    override val category = "Connectivity"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.LOCATION_MODE_CONTROL)
-    override fun summarize(config: JsonObject) = if (config["enabled"]?.jsonPrimitive?.booleanOrNull == false) "Disable Location" else "Enable Location"
+    override fun summarize(config: JsonObject) = summarizeToggle("Location", config)
 }
 
-@Singleton class AirplaneModeControlActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
+@Singleton class AirplaneModeControlActionExecutor @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val router: PrivilegeRouter
+) : ActionExecutor {
     override val typeId = TYPE_ID
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enabled = config["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run airplane=$enabled")
+        val enabled = resolveToggleTarget(config) {
+            runCatching {
+                android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+            }.getOrDefault(false)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enabled), "dry-run airplane=$enabled")
         return router.execute(PrivilegedCommand.SetAirplaneMode(enabled)).toActionResult()
     }
     companion object { const val TYPE_ID = "action.airplane_mode" }
 }
 @Singleton class AirplaneModeControlDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = AirplaneModeControlActionExecutor.TYPE_ID
-    override val displayName = "Toggle Airplane Mode"
+    override val displayName = "Airplane Mode"
     override val kind = BlockKind.ACTION
-    override val category = "Connectivity"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.AIRPLANE_MODE_CONTROL)
-    override fun summarize(config: JsonObject) = if (config["enabled"]?.jsonPrimitive?.booleanOrNull == false) "Airplane mode off" else "Airplane mode on"
+    override fun summarize(config: JsonObject) = summarizeToggle("Airplane Mode", config)
 }
 
 @Singleton class LockScreenActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {
@@ -140,7 +169,7 @@ private fun PrivilegeResult.toActionResult(): ActionResult = when (this) {
     override val typeId = LockScreenActionExecutor.TYPE_ID
     override val displayName = "Lock Screen"
     override val kind = BlockKind.ACTION
-    override val category = "System"
+    override val category = "Quick Settings"
     override val requiredPrivileges = setOf(PrivilegedCapability.LOCK_SCREEN)
     override fun summarize(config: JsonObject) = "Lock screen"
 }
@@ -161,7 +190,12 @@ private fun PrivilegeResult.toActionResult(): ActionResult = when (this) {
     override val kind = BlockKind.ACTION
     override val category = "Apps"
     override val requiredPrivileges = setOf(PrivilegedCapability.FORCE_STOP_APP)
-    override fun summarize(config: JsonObject) = "Force-stop ${config["packageName"]?.jsonPrimitive?.contentOrNull ?: "?"}"
+    override fun summarize(config: JsonObject): String {
+        val label = config["appLabel"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+            ?: config["packageName"]?.jsonPrimitive?.contentOrNull
+            ?: "?"
+        return "Force-stop $label"
+    }
 }
 
 @Singleton class ShellCommandActionExecutor @Inject constructor(private val router: PrivilegeRouter) : ActionExecutor {

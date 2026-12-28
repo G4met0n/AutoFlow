@@ -172,10 +172,15 @@ class DndActionExecutor @Inject constructor(
 ) : ActionExecutor {
     override val typeId: String = TYPE_ID
 
-    private fun filterForMode(mode: String): Int = when (mode.lowercase()) {
+    private fun filterForMode(mode: String, currentFilter: Int): Int = when (mode.lowercase()) {
         "priority" -> NotificationManager.INTERRUPTION_FILTER_PRIORITY
         "alarms" -> NotificationManager.INTERRUPTION_FILTER_ALARMS
         "none", "total_silence" -> NotificationManager.INTERRUPTION_FILTER_NONE
+        "toggle" -> if (currentFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        } else {
+            NotificationManager.INTERRUPTION_FILTER_ALL
+        }
         else -> NotificationManager.INTERRUPTION_FILTER_ALL
     }
 
@@ -183,7 +188,7 @@ class DndActionExecutor @Inject constructor(
         val nm = context.getSystemService(NotificationManager::class.java) ?: return null
         if (!nm.isNotificationPolicyAccessGranted) return null
         val cur = nm.currentInterruptionFilter
-        val target = filterForMode(config["mode"]?.jsonPrimitive?.contentOrNull ?: "off")
+        val target = filterForMode(config["mode"]?.jsonPrimitive?.contentOrNull ?: "off", cur)
         return RestorableStateSnapshot("system.dnd", typeId, cur.toString(), target.toString())
     }
 
@@ -194,10 +199,11 @@ class DndActionExecutor @Inject constructor(
             return ActionResult.Failure("PERMISSION_DENIED", "Notification Policy (DND) access required")
         }
         val mode = config["mode"]?.jsonPrimitive?.contentOrNull ?: "off"
+        val target = filterForMode(mode, nm.currentInterruptionFilter)
         if (!ctx.isDryRun) {
-            nm.setInterruptionFilter(filterForMode(mode))
+            nm.setInterruptionFilter(target)
         }
-        return ActionResult.Success(summary = "DND -> $mode")
+        return ActionResult.Success(VariableValue.IntVal(target.toLong()), "DND -> $mode")
     }
 
     override suspend fun restoreSnapshot(snapshot: RestorableStateSnapshot): ActionResult {
@@ -216,8 +222,14 @@ class DndActionDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = DndActionExecutor.TYPE_ID
     override val displayName = "Do Not Disturb"
     override val kind = BlockKind.ACTION
-    override val category = "Device"
-    override fun summarize(config: JsonObject) = "DND: ${config["mode"]?.jsonPrimitive?.contentOrNull ?: "off"}"
+    override val category = "Quick Settings"
+    override fun summarize(config: JsonObject) = when (config["mode"]?.jsonPrimitive?.contentOrNull?.lowercase()) {
+        "toggle" -> "Toggle DND"
+        "priority" -> "DND: Priority"
+        "alarms" -> "DND: Alarms"
+        "none", "total_silence" -> "DND: Total Silence"
+        else -> "DND: Off"
+    }
 }
 
 @Singleton
@@ -226,21 +238,26 @@ class RotationActionExecutor @Inject constructor(
 ) : ActionExecutor {
     override val typeId: String = TYPE_ID
 
+    private fun readCurrent(): Boolean =
+        Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 1
+
     override suspend fun captureRestorableSnapshot(config: JsonObject, ctx: ExecutionContext): RestorableStateSnapshot? {
         if (!Settings.System.canWrite(context)) return null
-        val cur = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1)
-        val target = if (config["autoRotate"]?.jsonPrimitive?.booleanOrNull == false) 0 else 1
+        val cur = if (readCurrent()) 1 else 0
+        val target = if (resolveToggleTarget(config, "autoRotate", true) { cur == 1 }) 1 else 0
         return RestorableStateSnapshot("screen.rotation", typeId, cur.toString(), target.toString())
     }
 
     override suspend fun execute(config: JsonObject, ctx: ExecutionContext): ActionResult {
-        val enable = config["autoRotate"]?.jsonPrimitive?.booleanOrNull ?: true
-        if (ctx.isDryRun) return ActionResult.Success(summary = "dry-run rotate=$enable")
+        val enable = resolveToggleTarget(config, "autoRotate", true) {
+            runCatching { readCurrent() }.getOrDefault(true)
+        }
+        if (ctx.isDryRun) return ActionResult.Success(VariableValue.Bool(enable), "dry-run rotate=$enable")
         if (!Settings.System.canWrite(context)) {
             return ActionResult.Failure("PERMISSION_DENIED", "WRITE_SETTINGS permission required")
         }
         Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (enable) 1 else 0)
-        return ActionResult.Success(summary = "Auto-rotate -> $enable")
+        return ActionResult.Success(VariableValue.Bool(enable), "Auto-rotate -> $enable")
     }
 
     override suspend fun restoreSnapshot(snapshot: RestorableStateSnapshot): ActionResult {
@@ -257,9 +274,8 @@ class RotationActionDescriptor @Inject constructor() : BlockDescriptor {
     override val typeId = RotationActionExecutor.TYPE_ID
     override val displayName = "Auto-Rotate"
     override val kind = BlockKind.ACTION
-    override val category = "Device"
-    override fun summarize(config: JsonObject) =
-        if (config["autoRotate"]?.jsonPrimitive?.booleanOrNull == false) "Lock rotation" else "Auto-rotate on"
+    override val category = "Quick Settings"
+    override fun summarize(config: JsonObject) = summarizeToggle("Auto-Rotate", config, legacyBooleanKey = "autoRotate")
 }
 
 @Singleton

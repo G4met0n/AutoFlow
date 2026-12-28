@@ -17,10 +17,12 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -51,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meatproxy.autoflow.engine.model.ActiveResourcePlan
 import com.meatproxy.autoflow.engine.model.AutomationKind
 import com.meatproxy.autoflow.engine.model.AutomationRule
+import com.meatproxy.autoflow.engine.spi.BlockDescriptor
+import com.meatproxy.autoflow.engine.spi.UiMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +66,7 @@ fun AutoFlowDashboardScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -76,17 +81,33 @@ fun AutoFlowDashboardScreen(
                         },
                         fontWeight = FontWeight.SemiBold
                     )
+                },
+                actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
                 }
             )
         },
         floatingActionButton = {
             if (selectedTab == 0) {
-                FloatingActionButton(
-                    onClick = {
-                        editingRule = null
-                        showEditor = true
-                    }
-                ) { Icon(Icons.Default.Add, contentDescription = "Create automation") }
+                if (state.uiMode == UiMode.GUIDED) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingRule = null
+                            showEditor = true
+                        },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("New Automation") }
+                    )
+                } else {
+                    FloatingActionButton(
+                        onClick = {
+                            editingRule = null
+                            showEditor = true
+                        }
+                    ) { Icon(Icons.Default.Add, contentDescription = "Create automation") }
+                }
             }
         },
         bottomBar = {
@@ -95,7 +116,7 @@ fun AutoFlowDashboardScreen(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.Tune, null) },
-                    label = { Text("Rules") }
+                    label = { Text(if (state.uiMode == UiMode.GUIDED) "Automations" else "Rules") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
@@ -121,9 +142,12 @@ fun AutoFlowDashboardScreen(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (selectedTab) {
                 0 -> AutomationsListTab(
+                    uiMode = state.uiMode,
                     plan = state.resourcePlan,
                     rules = state.rules,
-                    blockCount = state.descriptors.size,
+                    descriptors = state.descriptors,
+                    onOpenTemplates = { selectedTab = 1 },
+                    onCreateNew = { editingRule = null; showEditor = true },
                     onCreateSample = viewModel::createAndRunSampleMacro,
                     onEdit = { rule -> editingRule = rule; showEditor = true },
                     onToggle = viewModel::toggleRule,
@@ -169,24 +193,53 @@ fun AutoFlowDashboardScreen(
         }
     }
 
-    if (showEditor) {
-        RuleEditorDialog(
-            initialRule = editingRule,
-            descriptors = state.descriptors,
-            onDismiss = { showEditor = false },
-            onSave = { rule ->
-                viewModel.saveRule(rule)
-                showEditor = false
-            }
+    if (showSettings) {
+        SettingsDialog(
+            currentMode = state.uiMode,
+            isDirectFlavor = isDirectFlavor,
+            onSelectMode = { mode -> viewModel.setUiMode(mode) },
+            onOpenPermissions = { selectedTab = 3 },
+            onDismiss = { showSettings = false }
         )
+    }
+
+    if (showEditor) {
+        if (state.uiMode == UiMode.GUIDED) {
+            GuidedAutomationBuilder(
+                initialRule = editingRule,
+                descriptors = state.descriptors,
+                installedApps = state.installedApps,
+                onDismiss = { showEditor = false },
+                onSwitchToLegacy = { viewModel.setUiMode(UiMode.LEGACY) },
+                onTestRun = { rule -> viewModel.runRule(rule) },
+                onSave = { rule ->
+                    viewModel.saveRule(rule)
+                    showEditor = false
+                }
+            )
+        } else {
+            RuleEditorDialog(
+                initialRule = editingRule,
+                descriptors = state.descriptors,
+                installedApps = state.installedApps,
+                onDismiss = { showEditor = false },
+                onSave = { rule ->
+                    viewModel.saveRule(rule)
+                    showEditor = false
+                }
+            )
+        }
     }
 }
 
 @Composable
 private fun AutomationsListTab(
+    uiMode: UiMode,
     plan: ActiveResourcePlan,
     rules: List<AutomationRule>,
-    blockCount: Int,
+    descriptors: List<BlockDescriptor>,
+    onOpenTemplates: () -> Unit,
+    onCreateNew: () -> Unit,
     onCreateSample: () -> Unit,
     onEdit: (AutomationRule) -> Unit,
     onToggle: (String, Boolean) -> Unit,
@@ -195,6 +248,7 @@ private fun AutomationsListTab(
 ) {
     var filterKind by remember { mutableStateOf<AutomationKind?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    val enabledCount = rules.count { it.enabled }
 
     val filtered = rules.filter { r ->
         (filterKind == null || r.kind == filterKind) &&
@@ -207,25 +261,49 @@ private fun AutomationsListTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (plan.requiresForegroundService) MaterialTheme.colorScheme.tertiaryContainer
-                    else MaterialTheme.colorScheme.primaryContainer
-                )
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (plan.requiresForegroundService) "FGS: ACTIVE (${plan.fgsReasons.size} monitor(s))"
-                        else "FGS: STOPPED (0 idle drain)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+            if (uiMode == UiMode.GUIDED) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (enabledCount > 0) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
                     )
-                    Text(
-                        "Acc mask: 0x${plan.accessibilityPlan.eventTypesMask.toString(16)} • NLS: ${if (plan.needsNotificationListener) "ON" else "UNBOUND"} • Blocks: $blockCount",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (enabledCount > 0) "$enabledCount automation(s) active"
+                            else "AutoFlow is ready",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (plan.requiresForegroundService) "Monitoring active triggers efficiently."
+                            else "Zero background battery drain while idle.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (plan.requiresForegroundService) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.primaryContainer
                     )
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (plan.requiresForegroundService) "FGS: ACTIVE (${plan.fgsReasons.size} monitor(s))"
+                            else "FGS: STOPPED (0 idle drain)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Acc mask: 0x${plan.accessibilityPlan.eventTypesMask.toString(16)} • NLS: ${if (plan.needsNotificationListener) "ON" else "UNBOUND"} • Blocks: ${descriptors.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
             }
         }
@@ -234,18 +312,22 @@ private fun AutomationsListTab(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search macros, profiles, subroutines...") },
+                placeholder = {
+                    Text(if (uiMode == UiMode.GUIDED) "Search your automations..." else "Search macros, profiles, subroutines...")
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = filterKind == null, onClick = { filterKind = null }, label = { Text("All") })
-                FilterChip(selected = filterKind == AutomationKind.MACRO, onClick = { filterKind = AutomationKind.MACRO }, label = { Text("Macros") })
-                FilterChip(selected = filterKind == AutomationKind.PROFILE, onClick = { filterKind = AutomationKind.PROFILE }, label = { Text("Profiles") })
-                FilterChip(selected = filterKind == AutomationKind.SUBROUTINE, onClick = { filterKind = AutomationKind.SUBROUTINE }, label = { Text("Subs") })
+        if (uiMode == UiMode.LEGACY) {
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = filterKind == null, onClick = { filterKind = null }, label = { Text("All") })
+                    FilterChip(selected = filterKind == AutomationKind.MACRO, onClick = { filterKind = AutomationKind.MACRO }, label = { Text("Macros") })
+                    FilterChip(selected = filterKind == AutomationKind.PROFILE, onClick = { filterKind = AutomationKind.PROFILE }, label = { Text("Profiles") })
+                    FilterChip(selected = filterKind == AutomationKind.SUBROUTINE, onClick = { filterKind = AutomationKind.SUBROUTINE }, label = { Text("Subs") })
+                }
             }
         }
 
@@ -253,10 +335,28 @@ private fun AutomationsListTab(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No automations match. Tap '+' to build one, visit Templates, or run a sample macro.")
-                        FilledTonalButton(onClick = onCreateSample) {
-                            Icon(Icons.Default.PlayArrow, null)
-                            Text("Create & Run Sample")
+                        Text(
+                            if (uiMode == UiMode.GUIDED) {
+                                "No automations yet. Create one step by step with Quick Settings toggles and app shortcuts, or start from a template."
+                            } else {
+                                "No automations match. Tap '+' to build one, visit Templates, or run a sample macro."
+                            }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (uiMode == UiMode.GUIDED) {
+                                FilledTonalButton(onClick = onCreateNew) {
+                                    Icon(Icons.Default.Add, null)
+                                    Text("Create Guided")
+                                }
+                                TextButton(onClick = onOpenTemplates) {
+                                    Text("Browse Templates")
+                                }
+                            } else {
+                                FilledTonalButton(onClick = onCreateSample) {
+                                    Icon(Icons.Default.PlayArrow, null)
+                                    Text("Create & Run Sample")
+                                }
+                            }
                         }
                     }
                 }
@@ -271,12 +371,20 @@ private fun AutomationsListTab(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(rule.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${rule.kind.name} • ${rule.triggers.size} trigger(s) • P${rule.priority}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            if (rule.description.isNotBlank()) {
-                                Text(rule.description, style = MaterialTheme.typography.bodySmall)
+                            if (uiMode == UiMode.GUIDED) {
+                                Text(
+                                    buildPlainEnglishSummary(rule, descriptors),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    "${rule.kind.name} • ${rule.triggers.size} trigger(s) • P${rule.priority}",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                if (rule.description.isNotBlank()) {
+                                    Text(rule.description, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -160,3 +160,24 @@ interface TelemetryReadRepository {
 interface VariableInspectorPort {
     fun observeAllVariables(): Flow<List<VariableEntry>>
 }
+
+enum class UiMode {
+    GUIDED,
+    LEGACY
+}
+
+interface UiPreferencesPort {
+    val uiMode: StateFlow<UiMode>
+    fun setUiMode(mode: UiMode)
+}
+
+data class InstalledAppInfo(
+    val packageName: String,
+    val label: String,
+    val isSystemApp: Boolean = false,
+    val isEnabled: Boolean = true
+)
+
+interface InstalledAppCatalogPort {
+    suspend fun listLaunchableApps(includeSystem: Boolean = true): List<InstalledAppInfo>
+}

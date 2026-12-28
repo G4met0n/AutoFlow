@@ -44,6 +44,16 @@ abstract class ActionsModule {
     @Binds @IntoSet abstract fun bindSshDesc(impl: SshCommandDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindWolDesc(impl: WakeOnLanDescriptor): BlockDescriptor
     @Binds @IntoSet abstract fun bindTaskerPluginDesc(impl: TaskerSettingActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindRingerModeDesc(impl: RingerModeActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindBatterySaverDesc(impl: BatterySaverActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindDarkModeDesc(impl: DarkModeActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindNfcCtrlDesc(impl: NfcControlActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindNightLightDesc(impl: NightLightActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindScreenTimeoutDesc(impl: ScreenTimeoutActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindAutoSyncDesc(impl: AutoSyncActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindHotspotDesc(impl: HotspotActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindSystemPanelDesc(impl: SystemPanelActionDescriptor): BlockDescriptor
+    @Binds @IntoSet abstract fun bindAppStateToggleDesc(impl: AppStateToggleActionDescriptor): BlockDescriptor
 
     @Binds @IntoMap @StringKey(LogActionExecutor.TYPE_ID) abstract fun bindLogExec(impl: LogActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(ShowNotificationActionExecutor.TYPE_ID) abstract fun bindNotifyExec(impl: ShowNotificationActionExecutor): ActionExecutor
@@ -75,4 +85,14 @@ abstract class ActionsModule {
     @Binds @IntoMap @StringKey(SshCommandActionExecutor.TYPE_ID) abstract fun bindSshExec(impl: SshCommandActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(WakeOnLanActionExecutor.TYPE_ID) abstract fun bindWolExec(impl: WakeOnLanActionExecutor): ActionExecutor
     @Binds @IntoMap @StringKey(TaskerSettingActionExecutor.TYPE_ID) abstract fun bindTaskerPluginExec(impl: TaskerSettingActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(RingerModeActionExecutor.TYPE_ID) abstract fun bindRingerModeExec(impl: RingerModeActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(BatterySaverActionExecutor.TYPE_ID) abstract fun bindBatterySaverExec(impl: BatterySaverActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(DarkModeActionExecutor.TYPE_ID) abstract fun bindDarkModeExec(impl: DarkModeActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(NfcControlActionExecutor.TYPE_ID) abstract fun bindNfcCtrlExec(impl: NfcControlActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(NightLightActionExecutor.TYPE_ID) abstract fun bindNightLightExec(impl: NightLightActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(ScreenTimeoutActionExecutor.TYPE_ID) abstract fun bindScreenTimeoutExec(impl: ScreenTimeoutActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(AutoSyncActionExecutor.TYPE_ID) abstract fun bindAutoSyncExec(impl: AutoSyncActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(HotspotActionExecutor.TYPE_ID) abstract fun bindHotspotExec(impl: HotspotActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(SystemPanelActionExecutor.TYPE_ID) abstract fun bindSystemPanelExec(impl: SystemPanelActionExecutor): ActionExecutor
+    @Binds @IntoMap @StringKey(AppStateToggleActionExecutor.TYPE_ID) abstract fun bindAppStateToggleExec(impl: AppStateToggleActionExecutor): ActionExecutor
 }

@@ -117,6 +117,42 @@ object StarterTemplates {
             triggers = listOf(TriggerSpec("t1", "trigger.webhook", TriggerRole.EVENT, config = buildJsonObject { put("port", 8765); put("path", "/hook"); put("method", "POST") })),
             entryAst = ActionNode.InvokeAction("a1", "action.log", buildJsonObject { put("message", "Webhook {{ trigger.method }} {{ trigger.path }}: {{ trigger.body }}") }),
             createdAtMs = nowMs, updatedAtMs = nowMs
+        ),
+        AutomationRule(
+            id = "tpl_bedtime_qs",
+            name = "Bedtime Quick Toggles",
+            description = "Every night at 23:00: turns on Priority DND, Dark Mode, Battery Saver, and drops brightness to 15%.",
+            kind = AutomationKind.MACRO,
+            enabled = false,
+            category = "Quick Settings",
+            triggers = listOf(TriggerSpec("t1", "trigger.time", TriggerRole.EVENT, config = buildJsonObject { put("time", "23:00"); put("exact", false) })),
+            entryAst = ActionNode.Sequence(
+                "s1",
+                listOf(
+                    ActionNode.InvokeAction("a1", "action.dnd", buildJsonObject { put("mode", "priority") }),
+                    ActionNode.InvokeAction("a2", "action.dark_mode", buildJsonObject { put("mode", "on") }),
+                    ActionNode.InvokeAction("a3", "action.battery_saver", buildJsonObject { put("mode", "on") }),
+                    ActionNode.InvokeAction("a4", "action.brightness", buildJsonObject { put("auto", false); put("percent", 15) })
+                )
+            ),
+            createdAtMs = nowMs, updatedAtMs = nowMs
+        ),
+        AutomationRule(
+            id = "tpl_headphones_music",
+            name = "Headphones → Launch Music",
+            description = "When headphones plug in, sets media volume to 65% and opens your music app (edit app after installing).",
+            kind = AutomationKind.MACRO,
+            enabled = false,
+            category = "Apps",
+            triggers = listOf(TriggerSpec("t1", "trigger.headset", TriggerRole.EVENT, config = buildJsonObject { put("connected", true) })),
+            entryAst = ActionNode.Sequence(
+                "s1",
+                listOf(
+                    ActionNode.InvokeAction("a1", "action.volume", buildJsonObject { put("stream", "media"); put("percent", 65) }),
+                    ActionNode.InvokeAction("a2", "action.launch_app", buildJsonObject { put("packageName", "com.spotify.music"); put("appLabel", "Spotify"); put("mode", "launch") })
+                )
+            ),
+            createdAtMs = nowMs, updatedAtMs = nowMs
         )
     )
 }

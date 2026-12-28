@@ -55,6 +55,7 @@ import com.meatproxy.autoflow.engine.model.TriggerRole
 import com.meatproxy.autoflow.engine.model.TriggerSpec
 import com.meatproxy.autoflow.engine.model.VariableScope
 import com.meatproxy.autoflow.engine.spi.BlockDescriptor
+import com.meatproxy.autoflow.engine.spi.InstalledAppInfo
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -70,6 +71,7 @@ private val EXPRESSION_CHIPS = listOf(
 fun RuleEditorDialog(
     initialRule: AutomationRule?,
     descriptors: List<BlockDescriptor>,
+    installedApps: List<InstalledAppInfo> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (AutomationRule) -> Unit
 ) {
@@ -111,6 +113,9 @@ fun RuleEditorDialog(
     var pickerKind by remember { mutableStateOf<BlockKind?>(null) }
     var pickerForExit by remember { mutableStateOf(false) }
     var quickExpr by remember { mutableStateOf("") }
+    var pendingTriggerConfig by remember { mutableStateOf<Pair<BlockDescriptor, Int?>?>(null) }
+    var pendingActionConfig by remember { mutableStateOf<Triple<BlockDescriptor, Boolean, Int?>?>(null) }
+    var pendingConstraintConfig by remember { mutableStateOf<Pair<BlockDescriptor, Int?>?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -179,7 +184,12 @@ fun RuleEditorDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("${desc?.displayName ?: t.typeId} (${t.role.name})", style = MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    onClick = { if (desc != null) pendingTriggerConfig = desc to idx },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("${desc?.summarize(t.config) ?: t.typeId} (${t.role.name})", style = MaterialTheme.typography.bodySmall)
+                                }
                                 TextButton(onClick = { triggers.removeAt(idx) }) { Text("Remove") }
                             }
                         }
@@ -197,7 +207,18 @@ fun RuleEditorDialog(
                         }
                     ) {
                         actions.forEachIndexed { idx, node ->
-                            AstNodeRow(node, descriptors) { actions.removeAt(idx) }
+                            AstNodeRow(
+                                node = node,
+                                descriptors = descriptors,
+                                onEdit = {
+                                    if (node is ActionNode.InvokeAction) {
+                                        descriptors.firstOrNull { it.typeId == node.typeId }?.let { d ->
+                                            pendingActionConfig = Triple(d, false, idx)
+                                        }
+                                    }
+                                },
+                                onRemove = { actions.removeAt(idx) }
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             AssistChip(
@@ -245,7 +266,18 @@ fun RuleEditorDialog(
                             }
                         ) {
                             exitActions.forEachIndexed { idx, node ->
-                                AstNodeRow(node, descriptors) { exitActions.removeAt(idx) }
+                                AstNodeRow(
+                                    node = node,
+                                    descriptors = descriptors,
+                                    onEdit = {
+                                        if (node is ActionNode.InvokeAction) {
+                                            descriptors.firstOrNull { it.typeId == node.typeId }?.let { d ->
+                                                pendingActionConfig = Triple(d, true, idx)
+                                            }
+                                        }
+                                    },
+                                    onRemove = { exitActions.removeAt(idx) }
+                                )
                             }
                         }
                     }
@@ -265,7 +297,12 @@ fun RuleEditorDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(desc?.summarize(c.config) ?: c.typeId, style = MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    onClick = { if (desc != null) pendingConstraintConfig = desc to idx },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(desc?.summarize(c.config) ?: c.typeId, style = MaterialTheme.typography.bodySmall)
+                                }
                                 TextButton(onClick = { constraints.removeAt(idx) }) { Text("Remove") }
                             }
                         }
@@ -344,35 +381,9 @@ fun RuleEditorDialog(
                         Card(
                             onClick = {
                                 when (activeKind) {
-                                    BlockKind.TRIGGER_EVENT, BlockKind.TRIGGER_STATE -> {
-                                        triggers.add(
-                                            TriggerSpec(
-                                                id = uid("t"),
-                                                typeId = desc.typeId,
-                                                role = if (desc.kind == BlockKind.TRIGGER_STATE || kind == AutomationKind.PROFILE) TriggerRole.STATE else TriggerRole.EVENT,
-                                                config = JsonObject(emptyMap())
-                                            )
-                                        )
-                                    }
-                                    BlockKind.ACTION -> {
-                                        val defaultCfg = when (desc.typeId) {
-                                            "action.log" -> buildJsonObject { put("message", quickExpr.ifBlank { "Hello from AutoFlow" }) }
-                                            "action.notify" -> buildJsonObject { put("title", name); put("body", quickExpr.ifBlank { "Triggered!" }) }
-                                            "action.dnd" -> buildJsonObject { put("mode", "priority") }
-                                            "action.volume" -> buildJsonObject { put("stream", "media"); put("percent", 50) }
-                                            "action.brightness" -> buildJsonObject { put("percent", 40) }
-                                            "action.flashlight" -> buildJsonObject { put("state", "toggle") }
-                                            else -> JsonObject(emptyMap())
-                                        }
-                                        val newNode = ActionNode.InvokeAction(uid("a"), desc.typeId, defaultCfg)
-                                        if (pickerForExit) exitActions.add(newNode) else actions.add(newNode)
-                                    }
-                                    BlockKind.CONSTRAINT -> {
-                                        val defaultCfg = if (desc.typeId == "constraint.expression") {
-                                            buildJsonObject { put("expression", quickExpr.ifBlank { "true" }) }
-                                        } else JsonObject(emptyMap())
-                                        constraints.add(ConstraintNode.Leaf(uid("c"), desc.typeId, defaultCfg))
-                                    }
+                                    BlockKind.TRIGGER_EVENT, BlockKind.TRIGGER_STATE -> pendingTriggerConfig = desc to null
+                                    BlockKind.ACTION -> pendingActionConfig = Triple(desc, pickerForExit, null)
+                                    BlockKind.CONSTRAINT -> pendingConstraintConfig = desc to null
                                 }
                                 pickerKind = null
                             },
@@ -387,6 +398,63 @@ fun RuleEditorDialog(
                 }
             },
             confirmButton = { TextButton(onClick = { pickerKind = null }) { Text("Close") } }
+        )
+    }
+
+    pendingTriggerConfig?.let { (desc, editIdx) ->
+        TriggerConfigDialog(
+            descriptor = desc,
+            initialConfig = editIdx?.let { triggers[it].config } ?: JsonObject(emptyMap()),
+            installedApps = installedApps,
+            onDismiss = { pendingTriggerConfig = null },
+            onConfirm = { cfg ->
+                val spec = TriggerSpec(
+                    id = editIdx?.let { triggers[it].id } ?: uid("t"),
+                    typeId = desc.typeId,
+                    role = if (desc.kind == BlockKind.TRIGGER_STATE || kind == AutomationKind.PROFILE) TriggerRole.STATE else TriggerRole.EVENT,
+                    config = cfg
+                )
+                if (editIdx != null) triggers[editIdx] = spec else triggers.add(spec)
+                pendingTriggerConfig = null
+            }
+        )
+    }
+
+    pendingActionConfig?.let { (desc, forExit, editIdx) ->
+        val list = if (forExit) exitActions else actions
+        val initialCfg = editIdx?.let { (list[it] as? ActionNode.InvokeAction)?.config } ?: JsonObject(emptyMap())
+        ActionConfigDialog(
+            descriptor = desc,
+            initialConfig = initialCfg,
+            installedApps = installedApps,
+            onDismiss = { pendingActionConfig = null },
+            onConfirm = { cfg ->
+                val node = ActionNode.InvokeAction(
+                    id = editIdx?.let { list[it].id } ?: uid("a"),
+                    typeId = desc.typeId,
+                    config = cfg
+                )
+                if (editIdx != null) list[editIdx] = node else list.add(node)
+                pendingActionConfig = null
+            }
+        )
+    }
+
+    pendingConstraintConfig?.let { (desc, editIdx) ->
+        ConstraintConfigDialog(
+            descriptor = desc,
+            initialConfig = editIdx?.let { constraints[it].config } ?: JsonObject(emptyMap()),
+            installedApps = installedApps,
+            onDismiss = { pendingConstraintConfig = null },
+            onConfirm = { cfg ->
+                val leaf = ConstraintNode.Leaf(
+                    id = editIdx?.let { constraints[it].id } ?: uid("c"),
+                    typeId = desc.typeId,
+                    config = cfg
+                )
+                if (editIdx != null) constraints[editIdx] = leaf else constraints.add(leaf)
+                pendingConstraintConfig = null
+            }
         )
     }
 }
@@ -420,6 +488,7 @@ private fun BuilderSectionCard(
 private fun AstNodeRow(
     node: ActionNode,
     descriptors: List<BlockDescriptor>,
+    onEdit: () -> Unit,
     onRemove: () -> Unit
 ) {
     val label = when (node) {
@@ -443,7 +512,9 @@ private fun AstNodeRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth())
+        }
         TextButton(onClick = onRemove) { Text("Remove") }
     }
 }

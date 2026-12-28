@@ -225,6 +225,10 @@ sealed interface PrivilegedCommand {
     ) : PrivilegedCommand
 
     data class GrantSelfPermission(val permission: String) : PrivilegedCommand
+    data class SetDarkMode(val mode: String) : PrivilegedCommand
+    data class SetNfcEnabled(val enabled: Boolean) : PrivilegedCommand
+    data class SetHotspotEnabled(val enabled: Boolean) : PrivilegedCommand
+    data class SetAppEnabled(val packageName: String, val enabled: Boolean) : PrivilegedCommand
     data class ExecuteArgv(val argv: List<String>, val timeoutMs: Long = 10_000L) : PrivilegedCommand
     data class ExecuteUserShell(val script: String, val timeoutMs: Long = 30_000L) : PrivilegedCommand
 }

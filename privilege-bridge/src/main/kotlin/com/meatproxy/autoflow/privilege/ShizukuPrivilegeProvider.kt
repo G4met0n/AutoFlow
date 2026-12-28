@@ -73,6 +73,21 @@ object PrivilegedCommandTranslator {
         is PrivilegedCommand.LockScreen -> listOf("input", "keyevent", "KEYCODE_SLEEP")
         is PrivilegedCommand.WriteSystemSetting -> listOf("settings", "put", command.table.name.lowercase(), command.key, command.value)
         is PrivilegedCommand.GrantSelfPermission -> listOf("pm", "grant", ownPackage, command.permission)
+        is PrivilegedCommand.SetDarkMode -> listOf(
+            "cmd", "uimode", "night",
+            when (command.mode.lowercase()) {
+                "on", "yes", "dark" -> "yes"
+                "off", "no", "light" -> "no"
+                else -> "auto"
+            }
+        )
+        is PrivilegedCommand.SetNfcEnabled -> listOf("svc", "nfc", if (command.enabled) "enable" else "disable")
+        is PrivilegedCommand.SetHotspotEnabled -> listOf("cmd", "wifi", if (command.enabled) "start-softap" else "stop-softap")
+        is PrivilegedCommand.SetAppEnabled -> if (command.enabled) {
+            listOf("pm", "enable", "--user", "0", command.packageName)
+        } else {
+            listOf("pm", "disable-user", "--user", "0", command.packageName)
+        }
         is PrivilegedCommand.ExecuteArgv -> command.argv
         is PrivilegedCommand.ExecuteUserShell -> null
     }

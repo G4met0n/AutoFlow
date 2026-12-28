@@ -100,22 +100,45 @@ class UserAssistedIntentFallback @Inject constructor(
     override fun supports(command: PrivilegedCommand): Boolean = when (command) {
         is PrivilegedCommand.SetWifiEnabled,
         is PrivilegedCommand.SetMobileDataEnabled,
+        is PrivilegedCommand.SetBluetoothEnabled,
         is PrivilegedCommand.SetAirplaneMode,
-        is PrivilegedCommand.SetLocationMode -> true
+        is PrivilegedCommand.SetLocationMode,
+        is PrivilegedCommand.SetDarkMode,
+        is PrivilegedCommand.SetNfcEnabled,
+        is PrivilegedCommand.SetHotspotEnabled,
+        is PrivilegedCommand.SetAppEnabled -> true
+        is PrivilegedCommand.WriteSystemSetting ->
+            (command.table == com.meatproxy.autoflow.engine.spi.SettingTable.GLOBAL && command.key == "low_power") ||
+                (command.table == com.meatproxy.autoflow.engine.spi.SettingTable.SECURE && command.key == "night_display_activated")
         else -> false
     }
 
     override suspend fun execute(command: PrivilegedCommand): PrivilegeResult {
-        val action = when (command) {
-            is PrivilegedCommand.SetWifiEnabled -> Settings.Panel.ACTION_WIFI
-            is PrivilegedCommand.SetMobileDataEnabled -> Settings.Panel.ACTION_INTERNET_CONNECTIVITY
-            is PrivilegedCommand.SetAirplaneMode -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
-            is PrivilegedCommand.SetLocationMode -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+        val intent = when (command) {
+            is PrivilegedCommand.SetWifiEnabled -> Intent(Settings.Panel.ACTION_WIFI)
+            is PrivilegedCommand.SetMobileDataEnabled -> Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            is PrivilegedCommand.SetBluetoothEnabled -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            is PrivilegedCommand.SetAirplaneMode -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            is PrivilegedCommand.SetLocationMode -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            is PrivilegedCommand.SetDarkMode -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            is PrivilegedCommand.SetNfcEnabled -> Intent(Settings.ACTION_NFC_SETTINGS)
+            is PrivilegedCommand.SetHotspotEnabled -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            is PrivilegedCommand.SetAppEnabled -> Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${command.packageName}")
+            )
+            is PrivilegedCommand.WriteSystemSetting -> when {
+                command.table == com.meatproxy.autoflow.engine.spi.SettingTable.GLOBAL && command.key == "low_power" ->
+                    Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                command.table == com.meatproxy.autoflow.engine.spi.SettingTable.SECURE && command.key == "night_display_activated" ->
+                    Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS)
+                else -> return PrivilegeResult.Failure(tier, "UNSUPPORTED", "No settings panel for command")
+            }
             else -> return PrivilegeResult.Failure(tier, "UNSUPPORTED", "No settings panel for command")
         }
         return runCatching {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            PrivilegeResult.Success(tier, "Opened user-assisted panel: $action")
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            PrivilegeResult.Success(tier, "Opened user-assisted panel: ${intent.action}")
         }.getOrElse {
             PrivilegeResult.Failure(tier, "INTENT_FAILED", it.message ?: "Unable to open settings panel")
         }

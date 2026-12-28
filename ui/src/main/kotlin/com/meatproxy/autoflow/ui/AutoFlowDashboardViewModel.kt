@@ -30,6 +30,8 @@ import com.meatproxy.autoflow.engine.spi.BlockDescriptor
 import com.meatproxy.autoflow.engine.spi.CatalogRegistry
 import com.meatproxy.autoflow.engine.spi.Clock
 import com.meatproxy.autoflow.engine.spi.ExecutionJournal
+import com.meatproxy.autoflow.engine.spi.InstalledAppCatalogPort
+import com.meatproxy.autoflow.engine.spi.InstalledAppInfo
 import com.meatproxy.autoflow.engine.spi.NotificationListenerControllerPort
 import com.meatproxy.autoflow.engine.spi.PrivilegeResult
 import com.meatproxy.autoflow.engine.spi.PrivilegedCommand
@@ -39,6 +41,8 @@ import com.meatproxy.autoflow.engine.spi.TaskerPluginInfo
 import com.meatproxy.autoflow.engine.spi.TaskerPluginKind
 import com.meatproxy.autoflow.engine.spi.TelemetryReadRepository
 import com.meatproxy.autoflow.engine.spi.TelemetryRollupRecord
+import com.meatproxy.autoflow.engine.spi.UiMode
+import com.meatproxy.autoflow.engine.spi.UiPreferencesPort
 import com.meatproxy.autoflow.engine.spi.VariableInspectorPort
 import com.meatproxy.autoflow.engine.spi.VariableRepository
 import com.meatproxy.autoflow.privilege.PrivilegeRouter
@@ -61,6 +65,8 @@ import java.util.UUID
 import javax.inject.Inject
 
 data class DashboardUiState(
+    val uiMode: UiMode = UiMode.GUIDED,
+    val installedApps: List<InstalledAppInfo> = emptyList(),
     val resourcePlan: ActiveResourcePlan = ActiveResourcePlan(),
     val rules: List<AutomationRule> = emptyList(),
     val recentRuns: List<ExecutionRunRecord> = emptyList(),
@@ -91,6 +97,8 @@ class AutoFlowDashboardViewModel @Inject constructor(
     private val catalogRegistry: CatalogRegistry,
     private val privilegeRouter: PrivilegeRouter,
     private val pluginCatalog: TaskerPluginCatalogPort,
+    private val uiPreferences: UiPreferencesPort,
+    private val appCatalog: InstalledAppCatalogPort,
     private val accessibilityController: AccessibilityControllerPort,
     private val notificationListenerController: NotificationListenerControllerPort,
     private val debugController: InteractiveDebugController,
@@ -102,6 +110,7 @@ class AutoFlowDashboardViewModel @Inject constructor(
 
     private val privilegeDiagnostics = MutableStateFlow<List<ProviderDiagnostic>>(emptyList())
     private val installedPlugins = MutableStateFlow<List<TaskerPluginInfo>>(emptyList())
+    private val installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val selectedRunSteps = MutableStateFlow<List<ExecutionStepRecord>>(emptyList())
     private val breakpoints = MutableStateFlow<Set<String>>(emptySet())
     private val exportedJson = MutableStateFlow<String?>(null)
@@ -140,8 +149,14 @@ class AutoFlowDashboardViewModel @Inject constructor(
         MiscBundle(bp, exp, rep, boot, plugins)
     }
 
-    val uiState: StateFlow<DashboardUiState> = combine(coreFlow, statusFlow, miscFlow) { core, st, misc ->
+    private val uiPrefFlow = combine(uiPreferences.uiMode, installedApps) { mode, apps ->
+        mode to apps
+    }
+
+    val uiState: StateFlow<DashboardUiState> = combine(coreFlow, statusFlow, miscFlow, uiPrefFlow) { core, st, misc, (mode, apps) ->
         DashboardUiState(
+            uiMode = mode,
+            installedApps = apps,
             resourcePlan = core.plan,
             rules = core.rules,
             recentRuns = core.runs,
@@ -162,12 +177,23 @@ class AutoFlowDashboardViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = DashboardUiState(descriptors = catalogRegistry.allDescriptors())
+        initialValue = DashboardUiState(uiMode = uiPreferences.uiMode.value, descriptors = catalogRegistry.allDescriptors())
     )
 
     init {
         refreshPrivileges()
         refreshInstalledPlugins()
+        refreshInstalledApps()
+    }
+
+    fun setUiMode(mode: UiMode) {
+        uiPreferences.setUiMode(mode)
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            installedApps.value = appCatalog.listLaunchableApps(includeSystem = true)
+        }
     }
 
     fun refreshPrivileges() {
