@@ -1,5 +1,6 @@
 *.iml
 .gradle/
+.kotlin/
 /local.properties
 /.idea/
 .DS_Store
@@ -10,5 +11,14 @@
 .cxx/
 *.keystore
 *.jks
+*.p12
+*.pk8
+*.pem
 *.apk
 *.aab
+*.hprof
+*.orig
+*.log
+google-services.json
+.env
+release-artifacts/

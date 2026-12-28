@@ -34,13 +34,39 @@ android {
         }
     }
 
+    val releaseKeystorePath = System.getenv("AUTOFLOW_KEYSTORE_PATH")
+    val releaseKeystorePassword = System.getenv("AUTOFLOW_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("AUTOFLOW_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("AUTOFLOW_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                project.findProperty("autoflow.debugSignRelease") == "true" -> signingConfigs.getByName("debug")
+                else -> null
+            }
         }
     }
 

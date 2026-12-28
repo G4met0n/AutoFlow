@@ -19,9 +19,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,7 +64,7 @@ fun LogsAndDebugScreen(
     var subTab by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = subTab) {
+        PrimaryTabRow(selectedTabIndex = subTab) {
             Tab(selected = subTab == 0, onClick = { subTab = 0 }, text = { Text("Logs") })
             Tab(selected = subTab == 1, onClick = { subTab = 1 }, text = { Text("Variables") })
             Tab(selected = subTab == 2, onClick = { subTab = 2 }, text = { Text("Debugger") })
